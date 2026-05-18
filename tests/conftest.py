@@ -48,3 +48,12 @@ def sim_cog(mock_bot):
     """SimCommands cog instance for testing command handlers directly."""
     from commands import SimCommands
     return SimCommands(mock_bot)
+
+
+@pytest.fixture(autouse=True)
+def clear_active_simulations():
+    """Reset the active simulations registry before and after every test."""
+    from simulation import _active
+    _active.clear()
+    yield
+    _active.clear()

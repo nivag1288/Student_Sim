@@ -6,14 +6,25 @@ Contains the SimCommands Cog with /startsim and /stopsim.
 Each slash command delegates to a _handle_* method so unit tests can
 call the business logic directly without unwrapping app_commands decorators.
 
+How deferred responses work:
+  interaction.response.defer() tells Discord "I'm working on it" (shows a
+  loading state). The actual reply comes later via interaction.followup.send().
+  This is required for /startsim because starting the simulation is async work
+  that takes longer than Discord's 3-second interaction timeout.
+
 Loaded by main.py via bot.load_extension("commands"), which calls setup().
 """
+
+import asyncio
+import random
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
-from webhook_manager import get_or_create_webhook, post_as_student
+from simulation import create_simulation, stop_simulation, run_simulation
+from students import STUDENTS
+from topics import TOPICS
 
 
 class SimCommands(commands.Cog):
@@ -46,14 +57,17 @@ class SimCommands(commands.Cog):
         interaction: discord.Interaction,
         turns: "app_commands.Choice[int] | None" = None,
     ) -> None:
-        """Core logic for /startsim — defers, posts a webhook test message, then follows up."""
+        """Core logic for /startsim — defers, creates simulation, fires the loop as a task."""
         turn_count = turns.value if turns else 5
         await interaction.response.defer()
-        webhook = await get_or_create_webhook(interaction.channel)
-        await post_as_student(webhook, "Hey everyone! Ready to chat? 👋", "Alex 📚")
+
+        topic = random.choice(TOPICS)
+        simulation = create_simulation(interaction.channel.id, topic, turn_count)
+
         await interaction.followup.send(
-            f"🎓 Starting student sim ({turn_count} turns)... — Phase 2 placeholder"
+            f"🎓 **Student sim started** | Topic: *{topic}* | {turn_count} turns"
         )
+        asyncio.create_task(run_simulation(interaction.channel, simulation, STUDENTS))
 
     # ------------------------------------------------------------------ #
     # /stopsim                                                             #
@@ -64,8 +78,14 @@ class SimCommands(commands.Cog):
         await self._handle_stopsim(interaction)
 
     async def _handle_stopsim(self, interaction: discord.Interaction) -> None:
-        """Core logic for /stopsim — calls interaction.response.send_message."""
-        await interaction.response.send_message("🛑 Stopping simulation... — Phase 1 placeholder")
+        """Core logic for /stopsim — sets the stop flag on any active simulation."""
+        stopped = stop_simulation(interaction.channel.id)
+        if stopped:
+            await interaction.response.send_message("🛑 Simulation stopped.")
+        else:
+            await interaction.response.send_message(
+                "No simulation is currently running in this channel."
+            )
 
 
 async def setup(bot: commands.Bot) -> None:
