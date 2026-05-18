@@ -22,7 +22,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from simulation import create_simulation, stop_simulation, run_simulation
+from simulation import create_simulation, is_running, run_simulation, stop_simulation
 from students import STUDENTS
 from topics import TOPICS
 
@@ -57,8 +57,21 @@ class SimCommands(commands.Cog):
         interaction: discord.Interaction,
         turns: "app_commands.Choice[int] | None" = None,
     ) -> None:
-        """Core logic for /startsim — defers, creates simulation, fires the loop as a task."""
+        """Core logic for /startsim — defers, creates simulation, fires the loop as a task.
+
+        Rejects with an ephemeral message if a simulation is already running in
+        this channel, so two sims can never overlap in the same channel.
+        """
         turn_count = turns.value if turns else 5
+
+        if is_running(interaction.channel.id):
+            await interaction.response.send_message(
+                "⚠️ A simulation is already running in this channel. "
+                "Use `/stopsim` to stop it first.",
+                ephemeral=True,
+            )
+            return
+
         await interaction.response.defer()
 
         topic = random.choice(TOPICS)
