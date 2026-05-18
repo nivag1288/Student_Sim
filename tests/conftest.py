@@ -1,0 +1,43 @@
+"""
+conftest.py — Shared pytest fixtures for Student Sim.
+
+Sets required environment variables at import time so config.py does not
+raise EnvironmentError during test collection.
+
+Available fixtures (all function-scoped unless noted):
+  mock_bot          — MagicMock(spec=commands.Bot)
+  mock_interaction  — MagicMock discord.Interaction with response.send_message as AsyncMock
+  sim_cog           — SimCommands instance wired to mock_bot
+"""
+
+import os
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+
+# Must be set before config.py is imported anywhere in the test session
+os.environ.setdefault("DISCORD_TOKEN", "test_token_placeholder")
+os.environ.setdefault("APP_ID", "000000000000000000")
+
+
+@pytest.fixture
+def mock_bot():
+    """Minimal mock of commands.Bot."""
+    from discord.ext import commands
+    return MagicMock(spec=commands.Bot)
+
+
+@pytest.fixture
+def mock_interaction():
+    """Mock discord.Interaction with response.send_message as an AsyncMock."""
+    import discord
+    interaction = MagicMock(spec=discord.Interaction)
+    interaction.response = AsyncMock()
+    interaction.response.send_message = AsyncMock()
+    return interaction
+
+
+@pytest.fixture
+def sim_cog(mock_bot):
+    """SimCommands cog instance for testing command handlers directly."""
+    from commands import SimCommands
+    return SimCommands(mock_bot)
