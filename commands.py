@@ -13,6 +13,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from webhook_manager import get_or_create_webhook, post_as_student
+
 
 class SimCommands(commands.Cog):
     """Cog containing /startsim and /stopsim slash commands."""
@@ -44,10 +46,13 @@ class SimCommands(commands.Cog):
         interaction: discord.Interaction,
         turns: "app_commands.Choice[int] | None" = None,
     ) -> None:
-        """Core logic for /startsim — calls interaction.response.send_message."""
+        """Core logic for /startsim — defers, posts a webhook test message, then follows up."""
         turn_count = turns.value if turns else 5
-        await interaction.response.send_message(
-            f"🎓 Starting student sim ({turn_count} turns)... — Phase 1 placeholder"
+        await interaction.response.defer()
+        webhook = await get_or_create_webhook(interaction.channel)
+        await post_as_student(webhook, "Hey everyone! Ready to chat? 👋", "Alex 📚")
+        await interaction.followup.send(
+            f"🎓 Starting student sim ({turn_count} turns)... — Phase 2 placeholder"
         )
 
     # ------------------------------------------------------------------ #

@@ -28,11 +28,18 @@ def mock_bot():
 
 @pytest.fixture
 def mock_interaction():
-    """Mock discord.Interaction with response.send_message as an AsyncMock."""
+    """Mock discord.Interaction with response, followup, and channel as AsyncMocks."""
     import discord
     interaction = MagicMock(spec=discord.Interaction)
     interaction.response = AsyncMock()
+    interaction.response.defer = AsyncMock()
     interaction.response.send_message = AsyncMock()
+    interaction.followup = AsyncMock()
+    interaction.followup.send = AsyncMock()
+    # channel mock for webhook operations
+    interaction.channel = AsyncMock(spec=discord.TextChannel)
+    interaction.channel.webhooks = AsyncMock(return_value=[])
+    interaction.channel.create_webhook = AsyncMock(return_value=AsyncMock(spec=discord.Webhook))
     return interaction
 
 

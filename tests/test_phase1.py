@@ -83,27 +83,34 @@ def test_startsim_turns_has_four_choices(sim_cog):
 # ------------------------------------------------------------------ #
 
 @pytest.mark.asyncio
-async def test_startsim_sends_message(sim_cog, mock_interaction):
-    """_handle_startsim calls interaction.response.send_message once."""
+async def test_startsim_defers_response(sim_cog, mock_interaction):
+    """_handle_startsim defers the interaction (required for async work)."""
     await sim_cog._handle_startsim(mock_interaction, turns=None)
-    mock_interaction.response.send_message.assert_called_once()
+    mock_interaction.response.defer.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_startsim_sends_followup(sim_cog, mock_interaction):
+    """_handle_startsim sends a followup message after deferring."""
+    await sim_cog._handle_startsim(mock_interaction, turns=None)
+    mock_interaction.followup.send.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_startsim_default_turns_is_five(sim_cog, mock_interaction):
     """_handle_startsim defaults to 5 turns when turns is None."""
     await sim_cog._handle_startsim(mock_interaction, turns=None)
-    message = mock_interaction.response.send_message.call_args[0][0]
+    message = mock_interaction.followup.send.call_args[0][0]
     assert "5" in message
 
 
 @pytest.mark.asyncio
 async def test_startsim_uses_provided_turns(sim_cog, mock_interaction):
-    """_handle_startsim reflects the chosen turn count in its response."""
+    """_handle_startsim reflects the chosen turn count in its followup."""
     mock_choice = MagicMock()
     mock_choice.value = 8
     await sim_cog._handle_startsim(mock_interaction, turns=mock_choice)
-    message = mock_interaction.response.send_message.call_args[0][0]
+    message = mock_interaction.followup.send.call_args[0][0]
     assert "8" in message
 
 
