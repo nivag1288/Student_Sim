@@ -7,3 +7,6 @@ htmlcov/
 .coverage
 Transcripts/
 .DS_Store
+.idea/
+.venv/
+.claude/
