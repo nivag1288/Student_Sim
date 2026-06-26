@@ -227,3 +227,49 @@ async def test_transcript_begins_with_header(tmp_path, monkeypatch):
 
     assert "Campus housing drama" in result.transcript
     assert "Transcript Begin" in result.transcript
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# sanitize_response
+# ─────────────────────────────────────────────────────────────────────────────
+
+from simulation import sanitize_response
+
+
+def test_sanitize_passes_through_clean_response():
+    """A response with no Name: lines is returned unchanged."""
+    text = "Honestly fluid mechanics is wrecking me this week."
+    assert sanitize_response(text, "Alex") == text
+
+
+def test_sanitize_strips_own_name_prefix():
+    """'Alex: hey' with student_name='Alex' → 'hey' (prefix stripped)."""
+    assert sanitize_response("Alex: hey there!", "Alex") == "hey there!"
+
+
+def test_sanitize_strips_other_character_lines():
+    """Lines belonging to other characters are removed entirely."""
+    text = "This lab was rough.\nMarcus: Totally agree!\nJordan: Same here."
+    result = sanitize_response(text, "Zoe")
+    assert "Marcus" not in result
+    assert "Jordan" not in result
+    assert "This lab was rough." in result
+
+
+def test_sanitize_keeps_content_before_script_bleed():
+    """Content before the first other-character line is kept intact."""
+    text = "I stayed up until 3am on this.\nMarcus: Dude same.\nJordan: Ugh."
+    result = sanitize_response(text, "Alex")
+    assert result == "I stayed up until 3am on this."
+
+
+def test_sanitize_returns_ellipsis_when_nothing_left():
+    """Returns '...' when the very first line belongs to another character."""
+    text = "Marcus: Let's go!\nJordan: Yeah!"
+    assert sanitize_response(text, "Alex") == "..."
+
+
+def test_sanitize_handles_multiline_clean_response():
+    """Multi-line responses with no script bleed are returned in full."""
+    text = "The concrete beam held up!\nNobody expected that honestly.\nWild."
+    assert sanitize_response(text, "Zoe") == text

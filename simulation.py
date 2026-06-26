@@ -24,6 +24,7 @@ Public API:
   is_running(channel_id)                       -> bool
   build_context(messages)                      -> str
   get_personality_key(student)                 -> str
+  sanitize_response(response, student_name)    -> str
   save_transcript(simulation)                  -> str  (file path)
   run_simulation(channel, simulation, students, webhook=None) -> SimulationState
 """
@@ -31,6 +32,7 @@ Public API:
 import asyncio
 import os
 import random
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -40,17 +42,21 @@ from webhook_manager import get_or_create_webhook, post_as_student
 
 
 CHAT_PROMPT = (
-    "Respond naturally to the recent messages above, like you're texting in a group chat. "
-    "Keep it casual and brief (1-3 sentences). "
-    "Don't use a preface — just say your line directly."
+    "You are responding as yourself in a group chat. "
+    "Write ONE short reply (1-3 sentences) to the conversation above. "
+    "Do NOT write dialogue for anyone else. Do NOT include any names followed by colons. "
+    "Do NOT preface your message with your own name. Just say your line."
 )
 
 SEED_PROMPT_TEMPLATE = (
-    "The group chat is discussing: {topic}. "
-    "Start the conversation with your opening take on this topic. "
-    "Keep it casual and brief (1-3 sentences). "
-    "Don't use a preface — just say your line directly."
+    "The group chat topic is: {topic}. "
+    "Write ONE short opening message (1-3 sentences) to kick off the conversation. "
+    "Do NOT write dialogue for anyone else. Do NOT include any names followed by colons. "
+    "Do NOT preface your message with your own name. Just say your line."
 )
+
+# Matches lines like "Marcus: ..." or "Jordan: ..." — script-format dialogue bleed
+_SCRIPT_LINE = re.compile(r"^[A-Za-z][A-Za-z ]{1,20}:\s")
 
 # Active simulations keyed by channel_id
 _active: dict[int, "SimulationState"] = {}
@@ -138,6 +144,31 @@ def save_transcript(simulation: SimulationState) -> str:
     return path
 
 
+def sanitize_response(response: str, student_name: str) -> str:
+    """Strip script-format dialogue bleed from an LLM response.
+
+    Small models sometimes generate a full conversation script instead of a
+    single character's line. This function keeps only the content that belongs
+    to student_name and discards everything from the first other-character line
+    onward. If the model prefixed the student's own name ("Alex: hey"), that
+    prefix is stripped and the content is kept.
+
+    Returns "..." if nothing survives cleaning.
+    """
+    lines = response.strip().splitlines()
+    kept: list[str] = []
+    for line in lines:
+        if _SCRIPT_LINE.match(line):
+            if line.startswith(f"{student_name}:"):
+                kept.append(line[len(student_name) + 1:].strip())
+            else:
+                break  # another character's dialogue — discard from here
+        else:
+            kept.append(line)
+    cleaned = "\n".join(kept).strip()
+    return cleaned if cleaned else "..."
+
+
 def _format_entry(student: dict, message: str) -> str:
     """Format one student message as a transcript entry."""
     key = get_personality_key(student)
@@ -176,7 +207,8 @@ async def run_simulation(
         seed_student = students[0]
         seed_prompt = SEED_PROMPT_TEMPLATE.format(topic=simulation.topic)
         try:
-            seed_response = await generate(seed_student["system_prompt"], seed_prompt)
+            raw = await generate(seed_student["system_prompt"], seed_prompt)
+            seed_response = sanitize_response(raw, seed_student["name"])
         except OllamaError:
             seed_response = "..."
 
@@ -203,9 +235,10 @@ async def run_simulation(
                 if simulation.status == "stopped":
                     break
                 try:
-                    response = await generate(
+                    raw = await generate(
                         student["system_prompt"], f"{context}\n\n{CHAT_PROMPT}"
                     )
+                    response = sanitize_response(raw, student["name"])
                 except OllamaError:
                     response = "..."
 
